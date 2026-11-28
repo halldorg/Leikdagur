@@ -57,6 +57,37 @@ public enum WidgetFixtures {
         return upcoming ?? matches.max(by: { $0.kickoff < $1.kickoff })
     }
 
+    // MARK: Live-minute freshness
+
+    /// How long after a snapshot was captured its live matches' running minute is
+    /// still presented as "now". Widgets and complications redraw from one snapshot
+    /// for as long as nothing replaces it — on the watch that is until the next
+    /// manual refresh — so past this a "67′" is simply wrong.
+    public static let liveMinuteLifetime: TimeInterval = 5 * 60
+
+    /// Whether `now` is close enough to the snapshot's capture to show a live
+    /// match's minute as current. When false, show the score with `loadedAtText`.
+    public static func liveMinuteIsCurrent(_ snapshot: WidgetSnapshot?, now: Date) -> Bool {
+        guard let snapshot else { return false }
+        return now.timeIntervalSince(snapshot.fetchedAt) < liveMinuteLifetime
+    }
+
+    /// The moment the live minute stops being current, if that is still ahead and
+    /// the snapshot has a match in play — a timeline needs an entry there, or the
+    /// view keeps the minute until WidgetKit next reloads it.
+    public static func liveMinuteExpiry(_ snapshot: WidgetSnapshot?, now: Date) -> Date? {
+        guard let snapshot, snapshot.matches.contains(where: { $0.status.isLive }) else { return nil }
+        let expiry = snapshot.fetchedAt.addingTimeInterval(liveMinuteLifetime)
+        return expiry > now ? expiry : nil
+    }
+
+    /// "↻ 14:32" — when the snapshot was loaded, in the app's own shorthand for a
+    /// refresh. Stands in for the running minute once that is no longer current.
+    public static func loadedAtText(_ snapshot: WidgetSnapshot?, timezone: TimeZone) -> String? {
+        guard let snapshot else { return nil }
+        return "↻ " + DisplayFormat.kickoffTime(snapshot.fetchedAt, timezone: timezone)
+    }
+
     /// Whether the snapshot is from a day other than `date` (the app hasn't refreshed
     /// today yet). A nil snapshot is treated as stale so widgets prompt a refresh rather
     /// than present a previous day — or its emptiness — as today.

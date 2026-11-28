@@ -33,16 +33,10 @@ public final class FixturesViewModel {
 
     public let timezone: TimeZone
     private let service: FootballService
-    /// Cached for the session — the country directory rarely changes intraday.
-    private var countryIndex: [String: Country] = [:]
-    /// Per-fixture detail cache so re-opening a match's detail spends no new request.
-    /// Only a finished fixture's detail is settled for the session; anything else is
-    /// kept for `liveTTL`, so a live match re-opened later shows its newer events.
-    private var detailCache: [Int: DetailCache] = [:]
-    /// Per-day fixtures cache so paging back to a visited day spends no request.
-    /// Keyed by `DayKey` (`yyyy-MM-dd` in `timezone`) — the same string the request
-    /// uses — so an entry always matches the day actually fetched.
-    private var dayCache: [String: DayCache] = [:]
+    /// Everything already paid for this session — fetched days, the country
+    /// directory, match details. Its own by default; shared when two view models
+    /// show the same data (the macOS menu-bar panel and browser window).
+    private let cache: FixturesCache
     /// The day whose fixtures currently populate `allMatches` (nil = none/cleared).
     public private(set) var loadedDayKey: String?
     /// True while today's already-shown fixtures are being silently revalidated.
@@ -59,34 +53,17 @@ public final class FixturesViewModel {
     /// How far the menu-bar pager may step from today, each way.
     public static let pagingRange = -7...7
 
-    private struct DayCache {
-        var matches: [Match]
-        var fetchedAt: Date
-        /// The day (key) on which this snapshot was captured. A day fetched *before*
-        /// its own date had ended (e.g. a future fixture list with no scores, or a
-        /// still-live "today") is not yet settled, so it must not be trusted once it
-        /// becomes a past day.
-        var fetchedDayKey: String
-    }
-
-    private struct DetailCache {
-        var detail: MatchDetail
-        var fetchedAt: Date
-        /// The fixture was finished when this was fetched — nothing more will arrive.
-        var isFinal: Bool
-    }
-    /// Shared in-flight `/countries` fetch so concurrent loads issue it once.
-    private var countriesTask: Task<[String: Country], Never>?
-
     public init(
         service: FootballService,
         timezone: TimeZone = .current,
         date: Date = Date(),
         favoriteCountryNames: Set<String> = [],
         hideFriendlies: Bool = true,
+        cache: FixturesCache? = nil,
         now: @escaping () -> Date = { Date() }
     ) {
         self.service = service
+        self.cache = cache ?? FixturesCache()
         self.timezone = timezone
         self.selectedDate = date
         self.favoriteCountryNames = favoriteCountryNames
@@ -288,7 +265,7 @@ public final class FixturesViewModel {
     ///   (`fetchedDayKey > key`). A day fetched while still future/live (no final
     ///   scores) is therefore refetched once it rolls into the past — which also
     ///   covers the midnight "today became yesterday" case without separate eviction.
-    private func cacheIsFresh(_ entry: DayCache, key: String) -> Bool {
+    private func cacheIsFresh(_ entry: FixturesCache.Day, key: String) -> Bool {
         let todayKey = dayKey(for: now())
         if key == todayKey {
             return now().timeIntervalSince(entry.fetchedAt) < Self.liveTTL
@@ -304,13 +281,13 @@ public final class FixturesViewModel {
     /// or not started — lineups land shortly before kickoff) is only reused within
     /// `liveTTL`, and a failed refetch falls back to the copy already held.
     public func loadDetail(id: Int) async throws -> MatchDetail {
-        let cached = detailCache[id]
+        let cached = cache.details[id]
         if let cached, cached.isFinal || now().timeIntervalSince(cached.fetchedAt) < Self.liveTTL {
             return cached.detail
         }
         do {
             let detail = try await service.fixtureDetail(id: id)
-            detailCache[id] = DetailCache(detail: detail, fetchedAt: now(), isFinal: isFinished(fixtureID: id))
+            cache.details[id] = FixturesCache.Detail(detail: detail, fetchedAt: now(), isFinal: isFinished(fixtureID: id))
             return detail
         } catch {
             if let cached { return cached.detail }
@@ -324,7 +301,7 @@ public final class FixturesViewModel {
         if let match = allMatches.first(where: { $0.id == id }) {
             return match.status.phase == .finished
         }
-        for entry in dayCache.values {
+        for entry in cache.days.values {
             if let match = entry.matches.first(where: { $0.id == id }) {
                 return match.status.phase == .finished
             }
@@ -337,7 +314,7 @@ public final class FixturesViewModel {
     /// still republish *today's* widget snapshot. Nil if today was never loaded this
     /// session, so the caller leaves the existing snapshot for the next today-load.
     public func cachedTodayForWidget() -> (matches: [Match], fetchedAt: Date)? {
-        guard let entry = dayCache[dayKey(for: now())] else { return nil }
+        guard let entry = cache.days[dayKey(for: now())] else { return nil }
         return (entry.matches, entry.fetchedAt)
     }
 
@@ -353,13 +330,13 @@ public final class FixturesViewModel {
         let key = dayKey(for: date)
 
         // Warm, fresh cache and no force: hydrate synchronously — no network, no spinner.
-        if !forceRefresh, let entry = dayCache[key], cacheIsFresh(entry, key: key) {
+        if !forceRefresh, let entry = cache.days[key], cacheIsFresh(entry, key: key) {
             present(entry.matches, forKey: key)
             return
         }
 
         // We will hit the network. Decide what to show meanwhile.
-        if let entry = dayCache[key] {
+        if let entry = cache.days[key] {
             // We already have data for this day (today gone stale, or an explicit
             // refresh): keep showing it and revalidate quietly — never blank/flash.
             present(entry.matches, forKey: key)
@@ -383,14 +360,14 @@ public final class FixturesViewModel {
             let matches = try await service.fixtures(on: date, timezone: timezone)
             if Task.isCancelled { return }
             let fetchedAt = now()
-            dayCache[key] = DayCache(matches: matches, fetchedAt: fetchedAt, fetchedDayKey: dayKey(for: fetchedAt))
+            cache.days[key] = FixturesCache.Day(matches: matches, fetchedAt: fetchedAt, fetchedDayKey: dayKey(for: fetchedAt))
             pruneDayCache(keeping: key)
             present(matches, forKey: key)
             isRevalidating = false
         } catch {
             if Task.isCancelled { return }
             isRevalidating = false
-            if let entry = dayCache[key] {
+            if let entry = cache.days[key] {
                 // A refresh failed but a good copy exists — keep showing it rather
                 // than poisoning the cache or blanking the panel.
                 present(entry.matches, forKey: key)
@@ -410,7 +387,7 @@ public final class FixturesViewModel {
         guard let oldest = dayFromToday(offset: Self.pagingRange.lowerBound),
               let newest = dayFromToday(offset: Self.pagingRange.upperBound) else { return }
         let reachable = dayKey(for: oldest)...dayKey(for: newest)
-        dayCache = dayCache.filter { $0.key == key || reachable.contains($0.key) }
+        cache.days = cache.days.filter { $0.key == key || reachable.contains($0.key) }
     }
 
     /// Push a day's matches into the rendered state and rebuild derived data.
@@ -426,9 +403,9 @@ public final class FixturesViewModel {
     /// in-flight request across concurrent loads. A failed attempt clears the
     /// cache so a later load can retry enrichment.
     private func ensureCountryIndex() async {
-        guard countryIndex.isEmpty else { return }
-        if let existing = countriesTask {
-            countryIndex = await existing.value
+        guard cache.countryIndex.isEmpty else { return }
+        if let existing = cache.countriesTask {
+            cache.countryIndex = await existing.value
             return
         }
         let task = Task { () -> [String: Country] in
@@ -437,10 +414,10 @@ public final class FixturesViewModel {
                 directory.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
             )
         }
-        countriesTask = task
+        cache.countriesTask = task
         let result = await task.value
-        countryIndex = result
-        if result.isEmpty { countriesTask = nil }   // allow a later retry
+        cache.countryIndex = result
+        if result.isEmpty { cache.countriesTask = nil }   // allow a later retry
     }
 
     private func rebuildCountries() {
@@ -450,7 +427,7 @@ public final class FixturesViewModel {
         }
         availableCountries = counts.keys
             .map { name in
-                Country(name: name, code: countryIndex[name]?.code)
+                Country(name: name, code: cache.countryIndex[name]?.code)
             }
             .sorted { lhs, rhs in
                 let cl = counts[lhs.name] ?? 0

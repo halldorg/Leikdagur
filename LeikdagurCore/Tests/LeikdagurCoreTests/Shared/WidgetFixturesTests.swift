@@ -108,6 +108,35 @@ struct WidgetFixturesTests {
         #expect(Set(ordered.map(\.id)) == [1, 2, 3])   // nothing dropped
     }
 
+    // MARK: Live-minute freshness
+
+    @Test func aLiveMinuteIsCurrentOnlyBrieflyAfterTheSnapshot() {
+        // The helper's snapshot is captured at t = 0.
+        let snap = snapshot([makeMatch(id: 1, country: "England", kickoff: 0, short: "2H")], favorites: ["England"])
+        #expect(WidgetFixtures.liveMinuteIsCurrent(snap, now: Date(timeIntervalSince1970: 120)))
+        #expect(!WidgetFixtures.liveMinuteIsCurrent(snap, now: Date(timeIntervalSince1970: 301)))
+        #expect(!WidgetFixtures.liveMinuteIsCurrent(nil, now: now))
+    }
+
+    @Test func liveMinuteExpiryGivesATimelineItsFlipPoint() {
+        let live = snapshot([makeMatch(id: 1, country: "England", kickoff: 0, short: "2H")], favorites: ["England"])
+        #expect(WidgetFixtures.liveMinuteExpiry(live, now: Date(timeIntervalSince1970: 60))
+            == Date(timeIntervalSince1970: WidgetFixtures.liveMinuteLifetime))
+        #expect(WidgetFixtures.liveMinuteExpiry(live, now: Date(timeIntervalSince1970: 400)) == nil)   // already past
+
+        let quiet = snapshot([makeMatch(id: 2, country: "England", kickoff: 0, short: "FT")], favorites: ["England"])
+        #expect(WidgetFixtures.liveMinuteExpiry(quiet, now: now) == nil)                              // nothing to flip
+        #expect(WidgetFixtures.liveMinuteExpiry(nil, now: now) == nil)
+    }
+
+    @Test func loadedAtTextCarriesTheTimeTheSnapshotWasLoaded() {
+        let tz = TimeZone(identifier: "UTC")!
+        let snap = snapshot([], favorites: ["England"])
+        #expect(WidgetFixtures.loadedAtText(snap, timezone: tz)
+            == "↻ " + DisplayFormat.kickoffTime(Date(timeIntervalSince1970: 0), timezone: tz))
+        #expect(WidgetFixtures.loadedAtText(nil, timezone: tz) == nil)
+    }
+
     @Test func isStaleDetectsADifferentDayAndNil() {
         let tz = TimeZone(identifier: "UTC")!
         let day = Date(timeIntervalSince1970: 1_782_000_000)

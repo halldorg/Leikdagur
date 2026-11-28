@@ -41,6 +41,12 @@ public final class LiveBoardViewModel {
     /// Fetches only ever happen at the user's request (open/refresh/shake); this
     /// just keeps an accidental double-trigger from spending two requests.
     private static let liveTTL: TimeInterval = 60
+    /// How old the board must be before bringing the app to the front reloads it.
+    private static let activationInterval: TimeInterval = 5 * 60
+    /// How long past its kickoff a fixture still marked "scheduled" counts as due.
+    /// Beyond this the provider simply isn't covering it live, and reloading on
+    /// every wrist raise would wait for an update that is not coming.
+    private static let dueWindow: TimeInterval = 3 * 3600
 
     public init(
         service: FootballService,
@@ -109,6 +115,36 @@ public final class LiveBoardViewModel {
         // Only clear our own registration — a force-refresh that interleaved with
         // us may have installed a newer task that is still in flight.
         if loadTask == task { loadTask = nil }
+    }
+
+    /// Whether bringing the app to the front (a launch, or a wrist raise with the
+    /// app showing) is worth a request. The first board of the day always is. After
+    /// that only when something can have changed — a favorite is in play, or due to
+    /// have kicked off — and the board is at least `activationInterval` old, and
+    /// never on a red budget. The refresh button and a shake bypass all of this.
+    public func shouldLoadOnActivation(band: BudgetBand?) -> Bool {
+        let reference = now()
+        let hasToday = state == .loaded && fetchedAt.map {
+            DayKey.string(for: $0, timezone: timezone) == DayKey.string(for: reference, timezone: timezone)
+        } == true
+        guard hasToday, let fetchedAt else {
+            // Nothing for today yet. Don't hammer a quota that has already refused us.
+            if case .failed = state, band == .red { return false }
+            return true
+        }
+        if band == .red { return false }
+        if reference.timeIntervalSince(fetchedAt) < Self.activationInterval { return false }
+        return pool.contains { match in
+            if match.status.isLive { return true }
+            let sinceKickoff = reference.timeIntervalSince(match.kickoff)
+            return match.status.phase == .scheduled && sinceKickoff >= 0 && sinceKickoff < Self.dueWindow
+        }
+    }
+
+    /// `load()`, but only when `shouldLoadOnActivation` says it is worth a request.
+    public func loadOnActivation(band: BudgetBand?) async {
+        guard shouldLoadOnActivation(band: band) else { return }
+        await load()
     }
 
     private func performLoad(forceRefresh: Bool) async {

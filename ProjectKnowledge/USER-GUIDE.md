@@ -34,6 +34,8 @@ Click the football in the menu bar.
 - **Requests left:** the footer shows *remaining/limit* with a coloured dot — see [Reading the budget dot](#reading-the-budget-dot).
 - **Open Leikdagur** opens the browser window. **⏻** quits. **Esc** closes the panel.
 
+The panel and the browser window share what they have loaded: opening one after the other does not fetch the same day twice.
+
 ### The browser window
 
 - **Sidebar:** a calendar for any date, and below it every country with fixtures that day and how many. Favorites are pinned to the top. The search field filters the list.
@@ -75,9 +77,9 @@ Paste your key and tap **Save key**. Then tap 🔍 and add favorites: **swipe a 
 
 Widgets never contact API-Football. They draw what the app last loaded, so they are as fresh as the app's last refresh — yours, or one made in the background.
 
-**Home Screen — *Today's Fixtures*** (small, medium, large: 3, 4 or 9 matches). Live matches come first, then the next kickoffs, then results. The time in the corner is when the data was loaded. Touch and hold the widget → *Edit Widget* → **Country** to show a single favorite instead of all of them. Tapping the widget opens the app on today.
+**Home Screen — *Today's Fixtures*** (small, medium, large: 3, 4 or 9 matches). Live matches come first, then the next kickoffs, then results. The time in the corner is when the data was loaded. A live match shows its minute in green for five minutes after that; then the minute gives way to the period (1H, 2H, HT) in grey, because the widget can no longer know what minute it is. Touch and hold the widget → *Edit Widget* → **Country** to show a single favorite instead of all of them. Tapping the widget opens the app on today.
 
-**Lock Screen — *Fixtures*.** Inline: the live or next match on one line. Circular: how many matches your favorites have today. Rectangular: the three most relevant matches.
+**Lock Screen — *Fixtures*.** Inline: the live or next match on one line. Circular: how many matches your favorites have today. Rectangular: the three most relevant matches. Once a live score is more than five minutes old, the inline line ends with the time it was loaded (↻ 14:32) instead of the minute.
 
 What the Home Screen widget is telling you:
 
@@ -102,13 +104,14 @@ There is nothing to enter on the watch. Open Leikdagur on the iPhone, with a key
 
 Today's matches in your favorite countries, in three groups: **Live**, **Up Next** (with a countdown to kickoff) and **Earlier**. Tap a match for the score, status, kickoff time and venue.
 
-- **Refresh:** tap ↻, or **shake your wrist**. The watch also loads when you bring the app to the front, if what it has is more than a minute old. It has no timers and does nothing in the background.
+- **Refresh:** tap ↻, or **shake your wrist**. Both always load.
+- **On its own**, the watch loads when you open the app or raise your wrist with it showing, but only when that can show something new: the first time each day, and after that when one of your favorites is in play or due to have kicked off, no more often than every five minutes, and not when the day's requests are nearly gone. On a day with nothing being played, looking at the watch costs nothing. It has no timers and does nothing in the background.
 - **Updated** at the bottom tells you how old the board is.
 - **Goal tap:** if a refresh finds that a favorite has scored since the last one, the watch taps your wrist.
 
 ### Complications
 
-Add **Live Fixtures** to a watch face (rectangular, circular, corner or inline). It shows the most relevant favorite match: one in progress, otherwise the next kickoff, otherwise the latest result. Like the phone widgets it draws what the watch app last loaded, so refresh the app to update it.
+Add **Live Fixtures** to a watch face (rectangular, circular, corner or inline). It shows the most relevant favorite match: one in progress, otherwise the next kickoff, otherwise the latest result. Like the phone widgets it draws what the watch app last loaded, so refresh the app to update it. A live match shows its minute for five minutes after the load; after that the score stays and the minute is replaced by the time it was loaded, shown as **↻ 14:32**.
 
 ## What spends a request
 
@@ -120,6 +123,8 @@ Add **Live Fixtures** to a watch face (rectangular, circular, corner or inline).
 | Opening a match's detail | 1; reopening a finished match is free |
 | The country list (flags) | 1 each time an app is launched |
 | Checking your plan in Settings | 0 — API-Football does not count it |
+| Opening the Mac browser window after the panel, or the reverse | 0 — they share what is loaded |
+| Raising your wrist with the watch app showing | 0, unless a favorite is in play or due — then at most 1 every five minutes |
 | Widgets and complications | 0, always |
 
 ### Reading the budget dot
@@ -140,7 +145,7 @@ The counter is API-Football's and resets daily on their side.
 | **A rate-limit message** | Today's requests are used up, or too many were made in one minute. The message shown is API-Football's own. Wait, and check Settings → Usage. |
 | **"No matches"** on a day you expected some | Check whether they are friendlies (hidden by default) and whether the country is a favorite. Dates far from today can be outside what the free plan covers; API-Football's message is shown when that is the case. |
 | **Match detail is empty** | That competition does not publish events, lineups or statistics. |
-| **A widget or complication looks old** | It shows the app's last load. Open the app and refresh. |
+| **A widget or complication looks old**, or shows ↻ and a time instead of the minute | It shows the app's last load, and that load is more than five minutes old. Open the app and refresh. |
 | **Kickoff times look wrong** | Times are shown in your device's time zone. |
 | **Crests are missing** | They are off by default. Turn on *Show team crests* in Settings. |
 

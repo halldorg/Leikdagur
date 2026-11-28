@@ -12,7 +12,7 @@
 |---|---|
 | **macOS 14+** | Menu-bar panel with your favorite countries' games today (day paging ±7), full browser window, match detail (events · lineups · stats), launch at login |
 | **iOS / iPadOS 17+** | Favorites-first app, Home Screen widget (per-country configurable), Lock Screen widgets, budget-aware background refresh |
-| **watchOS 10+** | Live favorite games at a glance, next kickoffs with countdowns, goal haptics, watch-face complications — refreshes when you open it, tap ↻, or shake your wrist |
+| **watchOS 10+** | Live favorite games at a glance, next kickoffs with countdowns, goal haptics, watch-face complications — no timers or background fetch; it loads when there is something new to show, or when you tap ↻ or shake your wrist |
 
 > **Leikdagur is built from source.** It is not on the App Store. You need a Mac with Xcode and a free API-Football key; everything else is in this repository.
 
@@ -74,10 +74,11 @@ The complete walkthrough for each device — every screen, what each widget stat
 The free tier is 100 requests a day, shared by every device using your key, so every layer is built to spend as little as possible:
 
 - **One `/fixtures?date=…` call fetches every fixture worldwide.** Country lists, favorites, and per-country views are all derived locally — switching countries costs **zero** requests.
-- **Per-day caches** mean revisiting a day costs nothing; today quietly revalidates on a short TTL, and two triggers for the same day share one request.
+- **Per-day caches** mean revisiting a day costs nothing; today quietly revalidates on a short TTL, and two triggers for the same day share one request. On the Mac the menu-bar panel and the browser window share one cache, so opening one after the other costs nothing.
 - **Widgets and complications never fetch.** The apps write a shared snapshot (fixtures + your favorites + filters, versioned) into the App Group; every extension renders from it. The snapshot is scoped to your favorites *before* it's written, so a memory-capped extension decodes a few dozen fixtures instead of the day's ~1,500 worldwide.
 - **A cross-process budget gate** (`FetchGate` + quota bands from the API's rate headers) keeps the iOS background refresh polite even near the daily limit.
-- **The watch has no timers and no background fetch.** It loads when you bring the app to the front, tap ↻, or shake your wrist, and the board shows *when* it was last updated.
+- **The watch has no timers and no background fetch.** ↻ and a wrist shake always load. Bringing the app to the front loads the first board of the day, and after that only when a favorite is in play or due to have kicked off — at most every five minutes, and never when the day's requests are nearly gone.
+- **Nothing shows a stale minute as live.** A widget or complication can sit on one snapshot for hours, so five minutes after it was loaded a live match keeps its score but trades the running minute for the time it was loaded (↻ 14:32).
 
 ## Architecture
 
@@ -106,7 +107,7 @@ Everything depends on the `FootballService` **protocol**; only one file knows th
 swift test --package-path LeikdagurCore
 ```
 
-170+ tests cover the mapper's edge cases, error classification (API-Football reports auth/quota errors inside HTTP 200 bodies), caching and day-rollover rules, the request-sharing rules, widget projections, watch sync payloads, and goal detection. They need no simulator, no signing identity and no API key.
+180+ tests cover the mapper's edge cases, error classification (API-Football reports auth/quota errors inside HTTP 200 bodies), caching and day-rollover rules, the request-sharing rules, widget projections, watch sync payloads, and goal detection. They need no simulator, no signing identity and no API key.
 
 ## Documentation
 

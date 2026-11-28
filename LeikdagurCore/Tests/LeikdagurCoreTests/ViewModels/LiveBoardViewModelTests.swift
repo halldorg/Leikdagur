@@ -188,6 +188,90 @@ struct LiveBoardViewModelTests {
         }
     }
 
+    // MARK: Loading on activation
+
+    private func clockedModel(_ service: MockFootballService, clock: Clock) -> LiveBoardViewModel {
+        LiveBoardViewModel(service: service,
+                           timezone: TimeZone(identifier: "UTC")!,
+                           favoriteCountryNames: ["England"],
+                           now: { clock.date })
+    }
+
+    @Test func theFirstBoardOfTheDayAlwaysLoads() {
+        let model = makeModel(service: MockFootballService())
+        #expect(model.shouldLoadOnActivation(band: nil))
+        #expect(model.shouldLoadOnActivation(band: .red))
+    }
+
+    /// Nothing in play and nothing due: no request could show anything new, so a
+    /// wrist raise must not spend one — however old the board is.
+    @Test func aQuietBoardIsNotReloadedOnActivation() async {
+        let service = MockFootballService()
+        service.fixturesToReturn = [
+            makeMatch(id: 1, country: "England", kickoff: 100, short: "FT"),
+            makeMatch(id: 2, country: "England", kickoff: 50_000, short: "NS"),
+        ]
+        let clock = Clock(now)
+        let model = clockedModel(service, clock: clock)
+        await model.load()
+
+        clock.date = now.addingTimeInterval(3600)
+        #expect(model.shouldLoadOnActivation(band: .green) == false)
+        await model.loadOnActivation(band: .green)
+        #expect(service.fixturesCallCount == 1)
+    }
+
+    @Test func aFavoriteInPlayIsReloadedOnceTheBoardHasAged() async {
+        let service = MockFootballService()
+        service.fixturesToReturn = [makeMatch(id: 1, country: "England", kickoff: 900, short: "2H")]
+        let clock = Clock(now)
+        let model = clockedModel(service, clock: clock)
+        await model.load()
+
+        clock.date = now.addingTimeInterval(120)             // raised again two minutes later
+        #expect(model.shouldLoadOnActivation(band: .green) == false)
+
+        clock.date = now.addingTimeInterval(6 * 60)
+        #expect(model.shouldLoadOnActivation(band: .green))
+        #expect(model.shouldLoadOnActivation(band: .red) == false)   // nearly out: leave it to the user
+        await model.loadOnActivation(band: .green)
+        #expect(service.fixturesCallCount == 2)
+    }
+
+    @Test func aFixtureDueToHaveKickedOffIsReloadedButNotChasedForHours() async {
+        let service = MockFootballService()
+        service.fixturesToReturn = [makeMatch(id: 1, country: "England", kickoff: 1200, short: "NS")]
+        let clock = Clock(now)
+        let model = clockedModel(service, clock: clock)
+        await model.load()
+
+        clock.date = now.addingTimeInterval(100)             // not kicked off yet
+        #expect(model.shouldLoadOnActivation(band: nil) == false)
+        clock.date = Date(timeIntervalSince1970: 1200 + 400) // kicked off, board 10 minutes old
+        #expect(model.shouldLoadOnActivation(band: nil))
+        clock.date = Date(timeIntervalSince1970: 1200 + 4 * 3600)   // still "NS": not covered live
+        #expect(model.shouldLoadOnActivation(band: nil) == false)
+    }
+
+    @Test func aNewDayLoadsAgain() async {
+        let service = MockFootballService()
+        service.fixturesToReturn = [makeMatch(id: 1, country: "England", kickoff: 100, short: "FT")]
+        let clock = Clock(now)
+        let model = clockedModel(service, clock: clock)
+        await model.load()
+        clock.date = now.addingTimeInterval(86_400)
+        #expect(model.shouldLoadOnActivation(band: .green))
+    }
+
+    @Test func aRefusedQuotaIsNotRetriedOnEveryActivation() async {
+        let service = MockFootballService()
+        service.fixturesError = .rateLimited(message: nil)
+        let model = makeModel(service: service)
+        await model.load()
+        #expect(model.shouldLoadOnActivation(band: .red) == false)
+        #expect(model.shouldLoadOnActivation(band: nil))      // an ordinary failure is retried
+    }
+
     // MARK: Goal detection
 
     @Test func detectsScorelineChangesOnFavoritesOnly() async {

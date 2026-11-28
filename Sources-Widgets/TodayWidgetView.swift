@@ -28,6 +28,13 @@ struct TodayWidgetView: View {
         !(entry.snapshot?.favoriteCountries.isEmpty ?? true)
     }
 
+    /// Whether the snapshot is recent enough to show a live match's minute as now.
+    /// Past that the badge falls back to the period code in grey — the header
+    /// already carries the time the data was loaded.
+    private var liveIsCurrent: Bool {
+        WidgetFixtures.liveMinuteIsCurrent(entry.snapshot, now: entry.date)
+    }
+
     private var maxRows: Int {
         switch family {
         case .systemSmall: return 3
@@ -123,7 +130,9 @@ struct TodayWidgetView: View {
     private func badge(_ match: Match) -> String {
         switch match.status.phase {
         case .scheduled: return DisplayFormat.kickoffTime(match.kickoff, timezone: timezone)
-        case .live: return match.status.elapsed.map { "\($0)'" } ?? "LIVE"
+        case .live:
+            guard liveIsCurrent else { return match.status.short }
+            return match.status.elapsed.map { "\($0)'" } ?? "LIVE"
         case .halftime: return "HT"
         default: return match.status.short
         }
@@ -131,7 +140,7 @@ struct TodayWidgetView: View {
 
     private func badgeColor(_ match: Match) -> Color {
         switch match.status.phase {
-        case .live, .halftime: return .green
+        case .live, .halftime: return liveIsCurrent ? .green : .secondary
         case .scheduled: return .accentColor
         case .postponed, .suspended: return .orange
         case .cancelled: return .red

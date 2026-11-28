@@ -2,9 +2,9 @@ import LeikdagurCore
 import SwiftUI
 import WidgetKit
 
-/// The API is only ever hit at the user's request — opening the app, tapping
-/// refresh, or shaking the wrist. No polling loop, no background fetch: the
-/// watch spends zero quota on its own.
+/// No polling loop and no background fetch. The API is hit when the user taps
+/// refresh or shakes the wrist, and when the app comes to the front *if* that can
+/// show something new (see `LiveBoardViewModel.shouldLoadOnActivation`).
 @main
 struct LeikdagurWatchApp: App {
     @State private var apiKeyStore = APIKeyStore()
@@ -12,7 +12,12 @@ struct LeikdagurWatchApp: App {
     @State private var board: LiveBoardViewModel
 
     init() {
-        let service = APIFootballService(apiKeyProvider: APIKeyStore.keychainReader())
+        // Keep the last-known daily budget (from the response headers) so a wrist
+        // raise can tell when the day's requests are nearly gone.
+        let service = APIFootballService(
+            apiKeyProvider: APIKeyStore.keychainReader(),
+            quotaReporter: { SharedQuota.persist($0) }
+        )
         _board = State(initialValue: LiveBoardViewModel(
             service: service,
             favoriteCountryNames: WatchSyncClient.storedFavorites(),

@@ -14,6 +14,10 @@ struct LockScreenWidgetView: View {
         isStale ? [] : WidgetFixtures.matches(entry.snapshot, country: entry.country, now: entry.date)
     }
     private var headline: Match? { WidgetFixtures.headline(matches, now: entry.date) }
+    /// Whether the snapshot is recent enough to show a live match's minute as now.
+    private var liveIsCurrent: Bool { WidgetFixtures.liveMinuteIsCurrent(entry.snapshot, now: entry.date) }
+    /// "↻ 14:32" — shown in place of the minute once it no longer is.
+    private var loadedAt: String { WidgetFixtures.loadedAtText(entry.snapshot, timezone: timezone) ?? "" }
 
     var body: some View {
         switch family {
@@ -36,7 +40,7 @@ struct LockScreenWidgetView: View {
 
     private func inlineText(_ match: Match) -> String {
         if match.status.isLive, let h = match.homeGoals, let a = match.awayGoals {
-            let minute = match.status.elapsed.map { " \($0)'" } ?? ""
+            let minute = liveIsCurrent ? (match.status.elapsed.map { " \($0)'" } ?? "") : " \(loadedAt)"
             return "\(match.home.name) \(h)–\(a) \(match.away.name)\(minute)"
         }
         return "\(match.home.name)–\(match.away.name) \(DisplayFormat.kickoffTime(match.kickoff, timezone: timezone))"
@@ -83,6 +87,7 @@ struct LockScreenWidgetView: View {
         case .scheduled: return DisplayFormat.kickoffTime(match.kickoff, timezone: timezone)
         case .live:
             if let h = match.homeGoals, let a = match.awayGoals { return "\(h)–\(a)" }
+            guard liveIsCurrent else { return match.status.short }
             return match.status.elapsed.map { "\($0)'" } ?? "LIVE"
         case .halftime: return "HT"
         case .finished:

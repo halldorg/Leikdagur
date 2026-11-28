@@ -66,6 +66,12 @@ struct TodayProvider: AppIntentTimelineProvider {
         ) {
             entries.append(TodayEntry(date: midnight, snapshot: snapshot, country: country))
         }
+        // And one where a live match's minute stops being current, so the views swap
+        // it for the load time on schedule rather than at the next reload.
+        if let expiry = WidgetFixtures.liveMinuteExpiry(snapshot, now: now) {
+            entries.append(TodayEntry(date: expiry, snapshot: snapshot, country: country))
+        }
+        entries.sort { $0.date < $1.date }
         // Re-render in ~30 min to pick up a fresher snapshot the app / background task
         // may have written. No network here, so this costs nothing against the API.
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60)))

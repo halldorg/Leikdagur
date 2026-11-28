@@ -38,6 +38,12 @@ struct ComplicationProvider: TimelineProvider {
         let now = Date()
         let snapshot = SharedDayStore().read()
         var entries = [ComplicationEntry(date: now, snapshot: snapshot)]
+        // An entry where a live match's minute stops being current, so the view
+        // swaps "67′" for the load time on schedule — the watch only refreshes
+        // when asked, so this snapshot may be on the face for hours.
+        if let expiry = WidgetFixtures.liveMinuteExpiry(snapshot, now: now) {
+            entries.append(ComplicationEntry(date: expiry, snapshot: snapshot))
+        }
         // A second entry exactly at midnight: the view's staleness rule flips
         // there, so yesterday's board goes calm-empty on time even if WidgetKit
         // honors our reload policy late (it's discretionary).
@@ -59,6 +65,7 @@ struct ComplicationProvider: TimelineProvider {
         let refresh = anyLive
             ? now.addingTimeInterval(15 * 60)
             : (nextKickoff ?? now.addingTimeInterval(60 * 60))
+        entries.sort { $0.date < $1.date }
         completion(Timeline(entries: entries, policy: .after(refresh)))
     }
 }
@@ -79,6 +86,16 @@ struct ComplicationView: View {
 
     private var headline: Match? { WidgetFixtures.headline(matches, now: entry.date) }
 
+    /// Whether the snapshot is recent enough to show a live match's minute as now.
+    private var liveIsCurrent: Bool {
+        WidgetFixtures.liveMinuteIsCurrent(entry.snapshot, now: entry.date)
+    }
+
+    /// "↻ 14:32" — shown in place of the minute once it no longer is.
+    private var loadedAt: String {
+        WidgetFixtures.loadedAtText(entry.snapshot, timezone: timezone) ?? ""
+    }
+
     var body: some View {
         switch family {
         case .accessoryInline: inline
@@ -95,7 +112,7 @@ struct ComplicationView: View {
         if let match = headline {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    MinuteOrTime(match: match, timezone: timezone)
+                    MinuteOrTime(match: match, timezone: timezone, liveIsCurrent: liveIsCurrent, loadedAt: loadedAt)
                     Text(match.league.name)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -137,7 +154,7 @@ struct ComplicationView: View {
                     Text(compactScore(match))
                         .font(.system(.body, design: .rounded).weight(.semibold))
                         .minimumScaleFactor(0.6)
-                    MinuteOrTime(match: match, timezone: timezone)
+                    MinuteOrTime(match: match, timezone: timezone, liveIsCurrent: liveIsCurrent, loadedAt: loadedAt)
                         .font(.caption2)
                 }
             } else {
@@ -165,6 +182,7 @@ struct ComplicationView: View {
 
     private func cornerLabel(_ match: Match) -> String {
         let pair = "\(abbrev(match.home.name))–\(abbrev(match.away.name))"
+        if match.status.isLive, !liveIsCurrent { return "\(pair) \(loadedAt)" }
         if match.status.isLive, let minute = match.status.elapsed { return "\(pair) \(minute)′" }
         if match.status.phase == .scheduled {
             return "\(pair) \(DisplayFormat.kickoffTime(match.kickoff, timezone: timezone))"
@@ -185,6 +203,7 @@ struct ComplicationView: View {
 
     private func inlineText(_ match: Match) -> String {
         let pair = "\(abbrev(match.home.name)) \(compactScore(match)) \(abbrev(match.away.name))"
+        if match.status.isLive, !liveIsCurrent { return "⚽︎ \(pair) \(loadedAt)" }
         if match.status.isLive, let minute = match.status.elapsed { return "⚽︎ \(pair) \(minute)′" }
         if match.status.phase == .scheduled {
             return "⚽︎ \(abbrev(match.home.name))–\(abbrev(match.away.name)) \(DisplayFormat.kickoffTime(match.kickoff, timezone: timezone))"
@@ -208,12 +227,28 @@ struct ComplicationView: View {
     }
 }
 
-/// Green ticking minute while live, kickoff time when scheduled, code otherwise.
+/// Green minute while live and current, the load time ("↻ 14:32") once a live
+/// match's minute has gone stale, kickoff time when scheduled, code otherwise.
 private struct MinuteOrTime: View {
     let match: Match
     let timezone: TimeZone
+    let liveIsCurrent: Bool
+    let loadedAt: String
 
     var body: some View {
+        if match.status.isLive, !liveIsCurrent {
+            Text(loadedAt)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        } else {
+            current
+        }
+    }
+
+    @ViewBuilder
+    private var current: some View {
         switch match.status.phase {
         case .live:
             Text(match.status.elapsed.map { "\($0)′" } ?? "LIVE")

@@ -3,9 +3,9 @@ import SwiftUI
 import WatchKit
 
 /// The watch's single screen: live favorite games front and center, next
-/// kickoffs when nothing is on, today's finals tucked below. The API is hit only
-/// at the user's request — opening the app, the refresh button, or a wrist
-/// shake. No polling.
+/// kickoffs when nothing is on, today's finals tucked below. No polling: the API
+/// is hit by the refresh button, a wrist shake, and coming to the front when
+/// that can show something new.
 struct LiveBoardView: View {
     @Environment(LiveBoardViewModel.self) private var board
     @Environment(APIKeyStore.self) private var apiKeyStore
@@ -34,9 +34,10 @@ struct LiveBoardView: View {
                 }
             }
         }
-        // Opening the app IS the user's request — load once per foreground session
-        // (a short TTL absorbs accidental double-triggers). Shake-to-refresh is
-        // armed only while frontmost.
+        // Coming to the front — a launch, but also every wrist raise while the app
+        // is showing — loads only when it can show something new: the first board
+        // of the day, or a favorite in play or due, at most every few minutes, and
+        // never on a red budget. Shake-to-refresh is armed only while frontmost.
         .task(id: scenePhase) {
             guard scenePhase == .active else {
                 shake.stop()
@@ -47,7 +48,7 @@ struct LiveBoardView: View {
                 Task { await refresh() }
             }
             guard apiKeyStore.hasKey else { return }
-            await board.load()
+            await board.loadOnActivation(band: SharedQuota.band())
             board.publishComplications()
         }
         // A favorite scored since the last refresh — make the wrist notice.

@@ -95,13 +95,13 @@ The design constraint, in order of importance.
 
 **1. One call fetches the world.** `fixtures(on:timezone:)` returns every fixture for a date — roughly 1,000–1,800 matches. Country lists, favorites, per-country views, and league sections are all derived from that array in `FixturesViewModel`. **Switching countries costs zero requests.**
 
-**2. Per-day caches.** `FixturesViewModel` caches by `DayKey` (a timezone-aware `yyyy-MM-dd` string, shared with the service so the cache and the query can never disagree). Revisiting a day is free; today revalidates on a short TTL. Overlapping loads of the same day join one request instead of cancelling and reissuing it, and days further back than the pager reaches are evicted.
+**2. Per-day caches.** `FixturesViewModel` caches by `DayKey` (a timezone-aware `yyyy-MM-dd` string, shared with the service so the cache and the query can never disagree). Revisiting a day is free; today revalidates on a short TTL. Overlapping loads of the same day join one request instead of cancelling and reissuing it, and days further back than the pager reaches are evicted. The cache itself is a separate object, `FixturesCache`: on macOS the menu-bar panel's and the browser window's view models are handed the same one, so whichever loads a day first pays for it and the other reads it.
 
 **3. Extensions never fetch.** Widgets and complications have no networking code — they don't construct `APIFootballService` and don't import a fetch path at all. This is structural, not a promise.
 
 **4. One request hydrates four data types.** `GET /fixtures?id=` returns events, lineups, statistics, and players in a single response. Tapping into a match detail spends one request, not four. A finished match's detail is cached for the session; a live or upcoming one is reused only for the same short TTL, so reopening it later shows the newer events.
 
-**5. The watch never pulls on its own.** No timers, no background refresh. Only opening the app, tapping ↻, or a wrist shake spends a request, and the board labels when it last updated rather than hiding staleness.
+**5. The watch has no timers and no background refresh.** ↻ and a wrist shake always load. Coming to the front — which on a watch includes every wrist raise while the app is showing — goes through `LiveBoardViewModel.shouldLoadOnActivation`: the first board of the day always loads; after that only when a favorite is in play or due to have kicked off, at most every five minutes, and never on a red budget (the watch persists the rate-limit headers through `SharedQuota` for this). The board labels when it last updated rather than hiding staleness.
 
 ---
 
@@ -128,6 +128,8 @@ This is how extensions render without networking.
 **Versioning.** Snapshots carry `schemaVersion`. A v1 payload (written before `favoriteCountries`/`hideFriendlies` existed) still decodes with defaults; a snapshot from a *newer* schema than the reader understands is dropped rather than misread.
 
 **Projections are pure.** `WidgetFixtures` is a set of pure functions over a snapshot — no I/O, no clock beyond an injected `now`. That's what makes the widget rendering rules testable without WidgetKit.
+
+**A live minute has a lifetime.** A snapshot can stay on a widget or a watch face for hours. For `WidgetFixtures.liveMinuteLifetime` (five minutes) after it was captured, a match in play shows its running minute; after that the views keep the score and replace the minute with the time the snapshot was loaded (`loadedAtText`, "↻ 14:32"), or with the period code where the load time is already on screen. Each timeline carries an entry at that moment (`liveMinuteExpiry`), so the change happens on schedule rather than at WidgetKit's next reload.
 
 ---
 
@@ -164,7 +166,7 @@ The phone builds the reply to a watch request from **persisted state, not memory
 
 **iOS** lands on a favorites overview mirroring the macOS panel, with the country browser as a secondary flow. `BrowseView` owns the reload trigger, deep-link routing (`leikdagur://day/…`, `leikdagur://country/…`), and the widget-snapshot publish, so they stay alive whichever screen is pushed on top. Returning from the background revalidates through the same cache rules (only a stale today reaches the network, and not on a red budget).
 
-**watchOS** shows live favorite games and next kickoffs with countdowns, fires goal haptics from a score delta, and refreshes only on explicit user action.
+**watchOS** shows live favorite games and next kickoffs with countdowns, fires goal haptics from a score delta, and loads only on explicit user action or when coming to the front can show something new.
 
 **Concurrency** is Swift 6 strict mode across every target. `@unchecked Sendable` appears in five declarations in shipping code — the in-memory fetch ledger, the two `WCSessionDelegate` classes, and their two `Locked` boxes — each with its mutable state behind an `NSLock` and an invariant documented at the declaration.
 

@@ -72,7 +72,7 @@ You need an API-Football key — [get a free one](https://dashboard.api-football
 swift test --package-path LeikdagurCore
 ```
 
-172 tests across 23 suites, all in `LeikdagurCore`, all runnable without a simulator or a signing identity. They cover the API mapper's edge cases, error classification, caching and day-rollover rules, widget projections, watch sync payloads, and goal detection.
+183 tests across 23 suites, all in `LeikdagurCore`, all runnable without a simulator or a signing identity. They cover the API mapper's edge cases, error classification, caching and day-rollover rules, widget projections, watch sync payloads, and goal detection.
 
 This is deliberate: logic that matters lives in the package, not in views, so it can be tested cheaply. **A PR that adds behavior to `LeikdagurCore` should add tests.** A PR that only touches SwiftUI views generally can't be, and that's fine.
 

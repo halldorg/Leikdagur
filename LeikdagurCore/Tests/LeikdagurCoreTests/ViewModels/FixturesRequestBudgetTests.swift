@@ -73,6 +73,39 @@ struct FixturesRequestBudgetTests {
         #expect(service.fixturesCallCount == 3)
     }
 
+    // MARK: Shared cache
+
+    /// The macOS menu-bar panel and browser window are two view models over the
+    /// same data: what one has fetched, the other must not request again.
+    @Test func viewModelsSharingACacheFetchADayOnce() async throws {
+        let service = MockFootballService()
+        service.countriesToReturn = SampleData.countries
+        service.fixturesToReturn = [makeMatch(id: 8, short: "FT")]
+        let clock = Clock(noon)
+        let cache = FixturesCache()
+        let panel = FixturesViewModel(service: service, timezone: utc, date: noon, cache: cache, now: { clock.date })
+        let browser = FixturesViewModel(service: service, timezone: utc, date: noon, cache: cache, now: { clock.date })
+
+        await panel.load()
+        await browser.load()
+        #expect(service.fixturesCallCount == 1)
+        #expect(service.countriesCallCount == 1)
+        #expect(browser.allMatches.map(\.id) == [8])
+        #expect(browser.availableCountries.first?.code == "GB")   // directory shared too
+
+        _ = try await panel.loadDetail(id: 8)
+        _ = try await browser.loadDetail(id: 8)
+        #expect(service.fixtureDetailCallCount == 1)
+    }
+
+    @Test func viewModelsWithTheirOwnCachesFetchSeparately() async {
+        let (first, service, _) = makeModel()
+        let second = FixturesViewModel(service: service, timezone: utc, date: noon)
+        await first.load()
+        await second.load()
+        #expect(service.fixturesCallCount == 2)
+    }
+
     // MARK: Selection
 
     @Test func aRefreshKeepsTheCountryTheUserSelected() async {

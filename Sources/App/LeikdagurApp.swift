@@ -31,15 +31,21 @@ struct LeikdagurApp: App {
         _preferences = State(initialValue: preferences)
         _quotaStore = State(initialValue: quotaStore)
         _accountStore = State(initialValue: AccountStore(service: service))
+        // One cache for both surfaces: opening the browser window after the panel
+        // has loaded today (or the reverse) reads what is already held instead of
+        // requesting the same fixtures and country directory a second time.
+        let cache = FixturesCache()
         _browserModel = State(initialValue: FixturesViewModel(
             service: service,
             favoriteCountryNames: preferences.favoriteCountryNames,
-            hideFriendlies: preferences.hideFriendlies
+            hideFriendlies: preferences.hideFriendlies,
+            cache: cache
         ))
         _menuModel = State(initialValue: FixturesViewModel(
             service: service,
             favoriteCountryNames: preferences.favoriteCountryNames,
-            hideFriendlies: preferences.hideFriendlies
+            hideFriendlies: preferences.hideFriendlies,
+            cache: cache
         ))
     }
 
