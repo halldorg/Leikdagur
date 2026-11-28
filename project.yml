@@ -1,0 +1,51 @@
+name: Leikdagur
+options:
+  bundleIdPrefix: io.halldor
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    # Set your own team here (or in Xcode under Signing & Capabilities) to run on a
+    # device. CI passes CODE_SIGNING_ALLOWED=NO, so an empty team builds fine.
+    DEVELOPMENT_TEAM: ""
+
+# The model/networking/view-model layer lives in a local Swift package
+# (LeikdagurCore) shared by every platform target. The macOS app links it and
+# keeps only its platform-specific UI. Logic tests live in the package and run
+# via `swift test --package-path LeikdagurCore`.
+packages:
+  LeikdagurCore:
+    path: LeikdagurCore
+
+targets:
+  Leikdagur:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources
+    dependencies:
+      - package: LeikdagurCore
+        product: LeikdagurCore
+    settings:
+      base:
+        # Brand: the product/target name is "Leikdagur" (drives the .app name,
+        # executable, and CFBundleName). The bundle identifier stays
+        # ...FootballAPI on purpose so the Keychain key, saved favorites, and the
+        # login-item registration all carry over from before the rename.
+        PRODUCT_BUNDLE_IDENTIFIER: io.halldor.FootballAPI
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: Leikdagur
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.sports
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        COMBINE_HIDPI_IMAGES: YES
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES

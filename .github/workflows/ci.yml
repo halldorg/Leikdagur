@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Package tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run LeikdagurCore tests
+        run: swift test --package-path LeikdagurCore
+
+  build:
+    name: Build all apps
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate projects
+        run: |
+          xcodegen generate
+          xcodegen generate --spec project-ios.yml
+      - name: Build macOS app
+        run: >
+          xcodebuild -project Leikdagur.xcodeproj -scheme Leikdagur
+          CODE_SIGNING_ALLOWED=NO build
+      # Building the iOS scheme also builds and embeds the widgets, the watch
+      # app, and its complications — one invocation covers four targets.
+      - name: Build iOS app (with watch app embedded)
+        run: >
+          xcodebuild -project LeikdagurMobile.xcodeproj -scheme Leikdagur
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build

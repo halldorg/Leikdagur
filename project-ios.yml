@@ -1,0 +1,205 @@
+name: LeikdagurMobile
+options:
+  bundleIdPrefix: io.halldor
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    # A team ID is not a secret — pinning it stops every regenerate from wiping
+    # signing, which breaks watch installs. This is the maintainer's team; set your
+    # own here or in Xcode under Signing & Capabilities to run on a device. CI passes
+    # CODE_SIGNING_ALLOWED=NO, so forks build without any team. See CONTRIBUTING.md.
+    DEVELOPMENT_TEAM: 7YD9Y3C9S5
+
+# The iOS app (and, in later phases, its widget extension) live in their own
+# project, separate from the macOS app, but both consume the shared LeikdagurCore
+# package. iOS uses the clean ...leikdagur bundle namespace.
+packages:
+  LeikdagurCore:
+    path: LeikdagurCore
+
+targets:
+  LeikdagurMobile:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources-iOS
+    dependencies:
+      - package: LeikdagurCore
+        product: LeikdagurCore
+      - target: LeikdagurWidgets
+        embed: true
+      # XcodeGen puts watchOS app dependencies into "Embed Watch Content"
+      # ($(CONTENTS_FOLDER_PATH)/Watch) automatically.
+      - target: LeikdagurWatch
+        embed: true
+    # A real (generated) Info.plist instead of GENERATE_INFOPLIST_FILE: the
+    # background-refresh keys (UIBackgroundModes, BGTaskSchedulerPermittedIdentifiers)
+    # are arrays, which the INFOPLIST_KEY_* build settings can't express cleanly.
+    info:
+      path: Sources-iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Leikdagur
+        LSApplicationCategoryType: public.app-category.sports
+        # HTTPS-only (exempt) encryption — skips the App Store Connect
+        # export-compliance prompt on every build.
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Background App Refresh: lets the app wake to refresh the shared snapshot.
+        UIBackgroundModes:
+          - fetch
+        # Every BGTask identifier the app registers must be declared here.
+        BGTaskSchedulerPermittedIdentifiers:
+          - io.halldor.leikdagur.refresh
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.halldor.leikdagur
+        PRODUCT_NAME: Leikdagur
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Sources-iOS/Leikdagur.entitlements
+
+  LeikdagurWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources-Widgets
+    dependencies:
+      - package: LeikdagurCore
+        product: LeikdagurCore
+    info:
+      path: Sources-Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Leikdagur
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.halldor.leikdagur.widgets
+        PRODUCT_NAME: LeikdagurWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        CODE_SIGN_ENTITLEMENTS: Sources-Widgets/LeikdagurWidgets.entitlements
+
+  # Modern single-target watchOS app (SwiftUI @main, no WatchKit extension):
+  # `type: application` + `platform: watchOS` is what Xcode itself produces.
+  # Not application.watchapp2 (legacy two-target format), and no
+  # supportedDestinations (breaks the Embed Watch Content phase, XcodeGen #1463).
+  LeikdagurWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Sources-Watch
+    dependencies:
+      - package: LeikdagurCore
+        product: LeikdagurCore
+      - target: LeikdagurWatchWidgets
+        embed: true
+    info:
+      path: Sources-Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Leikdagur
+        ITSAppUsesNonExemptEncryption: false
+        # Marks a single-target watchOS app (replaces the legacy WKWatchKitApp).
+        WKApplication: true
+        # Pairs the watch app with its iOS companion.
+        WKCompanionAppBundleIdentifier: io.halldor.leikdagur
+        WKRunsIndependentlyOfCompanionApp: true
+    settings:
+      base:
+        # Companion watch apps must be prefixed by the iOS app's bundle id;
+        # .watchkitapp is the convention automatic signing expects.
+        PRODUCT_BUNDLE_IDENTIFIER: io.halldor.leikdagur.watchkitapp
+        PRODUCT_NAME: Leikdagur
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Sources-Watch/LeikdagurWatch.entitlements
+
+  # Watch-face complications (accessory families), embedded in the watch app.
+  LeikdagurWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Sources-WatchWidgets
+    dependencies:
+      - package: LeikdagurCore
+        product: LeikdagurCore
+    info:
+      path: Sources-WatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Leikdagur
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        # Extensions must be prefixed by their HOST's bundle id (the watch app).
+        PRODUCT_BUNDLE_IDENTIFIER: io.halldor.leikdagur.watchkitapp.widgets
+        PRODUCT_NAME: LeikdagurWatchWidgets
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        CODE_SIGN_ENTITLEMENTS: Sources-WatchWidgets/LeikdagurWatchWidgets.entitlements
+
+# Explicit SHARED schemes. Without these XcodeGen emits none, so Xcode re-auto-creates
+# them on every regenerate and can leave the widget-extension scheme selected — which
+# fails to run with a "_XCWidgetKind not specified" error. Pinning them keeps "Leikdagur"
+# (the app) as the thing you run, and gives the widget scheme the env var it needs so it
+# previews instead of erroring.
+schemes:
+  Leikdagur:
+    build:
+      targets:
+        LeikdagurMobile: all
+    run:
+      config: Debug
+  LeikdagurWidgets:
+    build:
+      targets:
+        LeikdagurWidgets: all
+    run:
+      config: Debug
+      # Which widget SpringBoard previews when this scheme is run directly. Swap to
+      # io.halldor.leikdagur.lockscreen to debug the accessory widgets.
+      environmentVariables:
+        _XCWidgetKind: io.halldor.leikdagur.today
+  LeikdagurWatch:
+    build:
+      targets:
+        LeikdagurWatch: all
+    run:
+      config: Debug
+  LeikdagurWatchWidgets:
+    build:
+      targets:
+        LeikdagurWatchWidgets: all
+    run:
+      config: Debug
+      environmentVariables:
+        _XCWidgetKind: io.halldor.leikdagur.watch.complication

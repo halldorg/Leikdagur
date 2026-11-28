@@ -1,0 +1,26 @@
+# Xcode / build
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.moved-aside
+.DS_Store
+
+# XcodeGen is the source of truth — these are regenerated, not committed.
+# The .entitlements files ARE source (hand-written) and stay tracked.
+*.xcodeproj/
+Sources-iOS/Info.plist
+Sources-Widgets/Info.plist
+Sources-Watch/Info.plist
+Sources-WatchWidgets/Info.plist
+
+# Local agent/editor settings
+.claude/settings.local.json
+
+# Swift Package Manager
+.swiftpm/
+.build/
+
+# Secrets — never commit an API key
+Secrets.swift
+*.xcconfig.local
